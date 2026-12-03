@@ -97,10 +97,10 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!busy&&!s
  const root=document.getElementById('bw-cards'),status=document.getElementById('bw-status');
  const norm=x=>String(x??'').toLowerCase().replace(/[^a-z0-9]/g,'');
  const groups=[
- {label:'Galveston · Flagship Pier',match:['galvestonseawall25st','galvestonseawall25thst','galvestonseawall25thstreet','25thst','25thstreet','25st']},
- {label:'Galveston · 61st Street Pier',match:['galvestonseawall61st','galvestonseawall61stst','galvestonseawall61ststreet','61stst','61ststreet','61st']},
- {label:'Surfside · Octagone, beach & jetty',match:['surfside']},
- {label:'Quintana · Jetty',match:['quintana']}
+ {label:'Galveston · Flagship Pier',ids:['GAL044','GAL045','GAL046','GAL047'],match:['galvestonseawall25st','galvestonseawall25thst','galvestonseawall25thstreet','25thst','25thstreet','25st']},
+ {label:'Galveston · 61st Street Pier',ids:['GAL034','GAL035','GAL036','GAL083','GAL084','GAL085'],match:['galvestonseawall61st','galvestonseawall61stst','galvestonseawall61ststreet','61stst','61ststreet','61st']},
+ {label:'Surfside · Octagone, beach & jetty',ids:['BRA006','BRA007','BRA008','BRA009','BRA010','BRA011','BRA012','BRA013'],match:['surfside']},
+ {label:'Quintana · Jetty',ids:['BRA004','BRA005'],match:['quintana']}
  ];
  const el=(tag,value,cls)=>{let n=document.createElement(tag);n.textContent=value;if(cls)n.className=cls;return n};
  const aliases={beach:['name','beachname','beach','beachtitle','beachnm'],station:['stationname','station','sitename','locationname','samplingstation','location','stationnm'],level:['advisory','bacterialevel','bacterialevels','bacterialeveldescription','bacteriacategory','bacteriaindicator','level','advisorylevel','waterqualitylevel','waterquality','rating','leveldescription','status'],count:['cfu','enterococcus','enterococcuscount','enterococcussample','enterococcusmpn','bacteriacount','bacteriacounts','mpn','mpn100ml','mpnper100ml','samplevalue','sampleresult','result','bacteriaresult','bacteria','count','resultvalue','value'],date:['date','sampledate','samplingdate','datecollected','samplecollectiondate','collectiondate','sampledatetime','sampledt','lastsampledate','mostrecentsampledate','sampled','sampledateutc','date']};
@@ -142,11 +142,11 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!busy&&!s
   const checked=new Date(d.retrievedAt);
   root.replaceChildren();let missing=0,high=0;
   for(const g of groups){
-   const matches=d.features.filter(f=>{const a=f.attributes||{},county=norm(a.chrCountyName),beach=norm(a[k.beach]);if(g.label.startsWith('Galveston')&&county!=='galveston')return false;if(!g.label.startsWith('Galveston')&&county!=='brazoria')return false;return g.match.includes(beach);});
+   const matches=d.features.filter(f=>{const a=f.attributes||{},county=norm(a.chrCountyName).replace(/county$/,''),beach=norm(a[k.beach]);if(g.label.startsWith('Galveston')&&county!=='galveston')return false;if(!g.label.startsWith('Galveston')&&county!=='brazoria')return false;return g.match.includes(beach);});
    const rows=matches.map(f=>row(f.attributes,k));
    const card=el('div','','card');card.append(el('h3',g.label));
    const elevated=rows.some(r=>r.severity===2);const medium=rows.some(r=>r.severity===1);
-   const incomplete=!rows.length||rows.some(r=>r.severity===null||r.stale);
+   const present=new Set(matches.map(f=>String(f.attributes.Station_ID||'').trim()));const incomplete=!rows.length||g.ids.some(id=>!present.has(id))||rows.some(r=>r.severity===null||r.stale||!r.value);
    let label=elevated?'HIGH reading · avoid water contact':incomplete?'CHECK · missing or old sample':medium?'MEDIUM · elevated':'LOW at sampled stations';
    if(elevated)high++;if(incomplete)missing++;
    card.append(el('p',label,elevated?'poor':incomplete||medium?'fair':'good'));
