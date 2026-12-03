@@ -1,9 +1,27 @@
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
-import { Readable } from 'node:stream';
-const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
-const icon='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';
-const manifest={name:'Gulf Watch',short_name:'Gulf Watch',start_url:'/',scope:'/',display:'standalone',background_color:'#123d50',theme_color:'#123d50',icons:[{src:'/icon.png',sizes:'192x192',type:'image/png'}]};
+import { deflateSync } from 'node:zlib';
+const html=readFileSync(new URL('./index.html',import.meta.url),'utf8').replace('href="/manifest.webmanifest"','href="/manifest.webmanifest?v=2"').replace('rel="apple-touch-icon" href="/icon.png"','rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon-v2.png"').replace('</head>','<link rel="icon" type="image/png" href="/icon-192-v2.png"></head>');
+// Generate complete, standards-compliant opaque RGB PNG icons at startup.
+function pngIcon(size) {
+ const crc32=b=>{let c=0xffffffff;for(const v of b){c^=v;for(let k=0;k<8;k++)c=(c>>>1)^((c&1)?0xedb88320:0)}return(c^0xffffffff)>>>0};
+ const chunk=(name,data)=>{const type=Buffer.from(name),len=Buffer.alloc(4),crc=Buffer.alloc(4);len.writeUInt32BE(data.length);crc.writeUInt32BE(crc32(Buffer.concat([type,data])));return Buffer.concat([len,type,data,crc])};
+ const ihdr=Buffer.alloc(13);ihdr.writeUInt32BE(size,0);ihdr.writeUInt32BE(size,4);ihdr[8]=8;ihdr[9]=2;
+ const raw=Buffer.alloc(size*(1+3*size));
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const X=x/size,Y=y/size;let rgb=[16,56,64];
+  if((X-.75)**2+(Y-.27)**2<.075**2)rgb=[255,190,100];
+  const crest=.57-.17*Math.sin((X-.12)*Math.PI*2);
+  if(Y>crest)rgb=[25,149,151];
+  if(Y>crest+.13)rgb=[10,102,116];
+  if(Math.abs(Y-crest)<.018&&X>.09&&X<.91)rgb=[242,250,245];
+  if(Y>.80+.045*Math.sin(X*Math.PI*4))rgb=[9,73,89];
+  const p=y*(1+3*size)+1+x*3;raw[p]=rgb[0];raw[p+1]=rgb[1];raw[p+2]=rgb[2];
+ }
+ return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',ihdr),chunk('IDAT',deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]);
+}
+const icons={180:pngIcon(180),192:pngIcon(192),512:pngIcon(512)};
+const manifest={id:'/',name:'Gulf Watch',short_name:'Gulf Watch',start_url:'/',scope:'/',display:'standalone',background_color:'#103840',theme_color:'#103840',icons:[{src:'/icon-192-v2.png',sizes:'192x192',type:'image/png',purpose:'any'},{src:'/icon-512-v2.png',sizes:'512x512',type:'image/png',purpose:'any'}]};
 function dateRange(a,b){const parse=x=>Date.parse(x.slice(0,4)+'-'+x.slice(4,6)+'-'+x.slice(6,8)+'T00:00:00Z');const start=parse(a),end=parse(b);return Number.isFinite(start)&&Number.isFinite(end)&&end>=start&&end-start<=7*86400000&&Math.abs(Date.now()-start)<2*86400000;}
 function allowed(u){
  if(u.protocol!=='https:'||u.port||u.username||u.password||u.hash)return false;
@@ -35,7 +53,10 @@ http.createServer(async(req,res)=>{
  if(u.pathname==='/healthz')return send('ok');
  if(u.pathname==='/')return send(html,'text/html; charset=utf-8');
  if(u.pathname==='/manifest.webmanifest')return send(JSON.stringify(manifest),'application/manifest+json');
- if(u.pathname==='/icon.png')return send(Buffer.from(icon,'base64'),'image/png');
+ if(['/icon.png','/apple-touch-icon.png','/apple-touch-icon-precomposed.png','/apple-touch-icon-v2.png','/favicon.ico','/icon-192-v2.png','/icon-512-v2.png'].includes(u.pathname)){
+ const size=u.pathname.includes('512')?512:u.pathname.includes('192')?192:180;
+ res.writeHead(200,{'Content-Type':'image/png','Content-Length':icons[size].length,'Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff'});return res.end(req.method==='HEAD'?undefined:icons[size]);
+ }
  if(u.pathname!=='/api')return send('Not found',undefined,404);
  let upstream;try{upstream=new URL(u.searchParams.get('url')||'')}catch{return send('Invalid URL',undefined,400)}
  if(!allowed(upstream))return send('Provider request not allowed',undefined,403);
