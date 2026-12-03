@@ -45,11 +45,35 @@ async function provider(u){
  const task=(async()=>{const r=await fetch(key,{redirect:'error',signal:AbortSignal.timeout(25000),headers:{Accept:'application/json, text/plain, */*'}});const body=await r.text();const entry={status:r.status,body,time:Date.now(),type:'text/plain; charset=utf-8'};if(r.ok||r.status===404){if(cache.size>=24)cache.delete(cache.keys().next().value);cache.set(key,entry)}return entry;})();
  pending.set(key,task);try{return await task}finally{pending.delete(key)}
 }
+
+// Texas GLO official public map data. Fixed URL; no caller-controlled upstream.
+const beachURL=new URL('https://gisweb.glo.texas.gov/arcgis/rest/services/BW/BW2025_Summary/MapServer/0/query');
+beachURL.search=new URLSearchParams({where:'1=1',outFields:'*',returnGeometry:'false',f:'json'}).toString();
+let beachCache=null,beachPending=null;
+async function beachData(){
+ if(beachCache&&Date.now()-beachCache.time<900000)return beachCache.data;
+ if(beachPending)return beachPending;
+ beachPending=(async()=>{
+  const r=await fetch(beachURL,{signal:AbortSignal.timeout(18000),headers:{Accept:'application/json'}});
+  if(!r.ok)throw Error('GLO HTTP '+r.status);
+  const d=await r.json();
+  if(d.error||!Array.isArray(d.features)||!d.features.length||d.exceededTransferLimit)throw Error('GLO response unavailable or incomplete');
+  const data={retrievedAt:new Date().toISOString(),fields:d.fields||[],features:d.features.map(f=>({attributes:f.attributes}))};
+  console.log('Texas Beach Watch: '+data.features.length+' rows; fields '+JSON.stringify(data.fields.map(f=>[f.name,f.alias,f.type])));
+  beachCache={time:Date.now(),data};return data;
+ })();
+ try{return await beachPending}finally{beachPending=null}
+}
+
 http.createServer(async(req,res)=>{
  const send=(body,type='text/plain; charset=utf-8',status=200)=>{res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(body)};
  try{
  const u=new URL(req.url,'http://localhost');
  if(req.method!=='GET'&&req.method!=='HEAD')return send('Method not allowed',undefined,405);
+ if(u.pathname==='/api/beach-watch'){
+  try{return send(JSON.stringify(await beachData()),'application/json; charset=utf-8')}
+  catch(e){console.warn('Texas Beach Watch: '+String(e));return send(JSON.stringify({error:'Official water quality feed unavailable; check TexasBeachWatch.com directly.'}),'application/json; charset=utf-8',503)}
+ }
  if(u.pathname==='/healthz')return send('ok');
  if(u.pathname==='/')return send(html,'text/html; charset=utf-8');
  if(u.pathname==='/manifest.webmanifest')return send(JSON.stringify(manifest),'application/manifest+json');
@@ -62,4 +86,4 @@ http.createServer(async(req,res)=>{
  if(!allowed(upstream))return send('Provider request not allowed',undefined,403);
  const r=await provider(upstream);return send(r.body,r.type,r.status);
  }catch(e){console.error(String(e));if(!res.headersSent)return send('Provider request failed: '+String(e),undefined,502);res.end()}
-}).listen(Number(process.env.PORT||10000),'0.0.0.0',()=>console.log('Gulf Watch listening'));
+}).listen(Number(process.env.PORT||10000),'0.0.0.0',()=>{console.log('Gulf Watch listening');beachData().catch(e=>console.warn('Texas Beach Watch initial check: '+String(e)))});
