@@ -60,6 +60,7 @@ async function beachData(){
   if(d.error||!Array.isArray(d.features)||!d.features.length||d.exceededTransferLimit)throw Error('GLO response unavailable or incomplete');
   const data={retrievedAt:new Date().toISOString(),fields:d.fields||[],features:d.features.map(f=>({attributes:f.attributes}))};
   console.log('Texas Beach Watch: '+data.features.length+' rows; fields '+JSON.stringify(data.fields.map(f=>[f.name,f.alias,f.type])));
+  console.log('Texas Beach Watch regional station schema check: '+JSON.stringify(data.features.map(f=>f.attributes).filter(a=>/^(galveston|brazoria)( county)?$/i.test(String(a.chrCountyName||'').trim())&&/surfside|quintana|25|61/i.test(String(a.Name||'')+' '+String(a.stationname||''))).map(a=>({id:a.Station_ID,name:a.Name,station:a.stationname,county:a.chrCountyName,advisory:a.Advisory,count:a.cfu,measurement:a.Measurement,date:a.Date}))));
   beachCache={time:Date.now(),data};return data;
  })();
  try{return await beachPending}finally{beachPending=null}
