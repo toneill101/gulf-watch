@@ -103,7 +103,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!busy&&!s
  {label:'Quintana · Jetty',match:['quintana']}
  ];
  const el=(tag,value,cls)=>{let n=document.createElement(tag);n.textContent=value;if(cls)n.className=cls;return n};
- const aliases={beach:['beachname','beach','beachtitle','beachnm'],station:['stationname','station','sitename','locationname','samplingstation','location','stationnm'],level:['bacterialevel','bacterialevels','bacterialeveldescription','bacteriacategory','bacteriaindicator','level','advisorylevel','waterqualitylevel','waterquality','rating','leveldescription','status'],count:['enterococcus','enterococcuscount','enterococcussample','enterococcusmpn','bacteriacount','bacteriacounts','mpn','mpn100ml','mpnper100ml','samplevalue','sampleresult','result','bacteriaresult','bacteria','count','resultvalue','value'],date:['sampledate','samplingdate','datecollected','samplecollectiondate','collectiondate','sampledatetime','sampledt','lastsampledate','mostrecentsampledate','sampled','sampledateutc','date']};
+ const aliases={beach:['name','beachname','beach','beachtitle','beachnm'],station:['stationname','station','sitename','locationname','samplingstation','location','stationnm'],level:['advisory','bacterialevel','bacterialevels','bacterialeveldescription','bacteriacategory','bacteriaindicator','level','advisorylevel','waterqualitylevel','waterquality','rating','leveldescription','status'],count:['cfu','enterococcus','enterococcuscount','enterococcussample','enterococcusmpn','bacteriacount','bacteriacounts','mpn','mpn100ml','mpnper100ml','samplevalue','sampleresult','result','bacteriaresult','bacteria','count','resultvalue','value'],date:['date','sampledate','samplingdate','datecollected','samplecollectiondate','collectiondate','sampledatetime','sampledt','lastsampledate','mostrecentsampledate','sampled','sampledateutc','date']};
  function field(d,key){
   const fields=d.fields?.length?d.fields:Object.keys(d.features[0]?.attributes||{}).map(name=>({name,alias:name}));
   for(const term of aliases[key]){
@@ -125,7 +125,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!busy&&!s
   return {n,display:(m[1]||'')+n.toLocaleString('en-US'),qualifier:m[1]};
  }
  function row(a,k){
-  const value=k.count?parseCount(a[k.count]):null,level=k.level?norm(a[k.level]):'',date=k.date?parseDate(a[k.date]):null;
+  const raw=k.count?parseCount(a[k.count]):null, measured=parseCount(a.Measurement), value=measured&&raw&&measured.n===raw.n?measured:raw,level=k.level?norm(a[k.level]):'',date=k.date?parseDate(a[k.date]):null;
   const official=level==='high'?2:level==='medium'?1:level==='low'?0:null;
   let derived=null;if(value&&!value.qualifier)derived=value.n>104?2:value.n>=35?1:0;
   if(value?.qualifier==='>'&&value.n>=104)derived=2;
@@ -142,7 +142,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!busy&&!s
   const checked=new Date(d.retrievedAt);
   root.replaceChildren();let missing=0,high=0;
   for(const g of groups){
-   const matches=d.features.filter(f=>g.match.includes(norm(f.attributes?.[k.beach])));
+   const matches=d.features.filter(f=>{const a=f.attributes||{},county=norm(a.chrCountyName),beach=norm(a[k.beach]);if(g.label.startsWith('Galveston')&&county!=='galveston')return false;if(!g.label.startsWith('Galveston')&&county!=='brazoria')return false;return g.match.includes(beach);});
    const rows=matches.map(f=>row(f.attributes,k));
    const card=el('div','','card');card.append(el('h3',g.label));
    const elevated=rows.some(r=>r.severity===2);const medium=rows.some(r=>r.severity===1);
