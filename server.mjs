@@ -1,6 +1,8 @@
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
+import { createNwsWeatherProvider } from './nws-weather.mjs';
+const nwsWeather=createNwsWeatherProvider();
 const html=readFileSync(new URL('./index.html',import.meta.url),'utf8').replace('href="/manifest.webmanifest"','href="/manifest.webmanifest?v=2"').replace('rel="apple-touch-icon" href="/icon.png"','rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon-v2.png"').replace('</head>','<link rel="icon" type="image/png" href="/icon-192-v2.png"></head>');
 // Generate complete, standards-compliant opaque RGB PNG icons at startup.
 function pngIcon(size) {
@@ -37,12 +39,14 @@ function allowed(u){
  const fields=marine?['wave_height','wave_period','wave_direction','swell_wave_height','swell_wave_period','swell_wave_direction','wind_wave_height']:['wind_speed_10m','wind_direction_10m','wind_gusts_10m','temperature_2m','is_day'];
  return keys.every(k=>['latitude','longitude','hourly','timezone','forecast_days','models','wind_speed_unit','temperature_unit'].includes(k))&&(p.get('hourly')||'').split(',').every(k=>fields.includes(k))&&['1','7'].includes(p.get('forecast_days'))&&(!p.has('timezone')||p.get('timezone')==='America/Chicago')&&(!p.has('models')||p.get('models')==='ncep_gfswave025')&&(!p.has('wind_speed_unit')||p.get('wind_speed_unit')==='mph')&&(!p.has('temperature_unit')||p.get('temperature_unit')==='fahrenheit');
 }
-const cache=new Map(), pending=new Map();
+const cache=new Map(), pending=new Map(), rateLimited=new Map();
 async function provider(u){
  const key=u.href, hit=cache.get(key);
- if(hit&&Date.now()-hit.time<180000)return hit;
+ const ttl=['api.open-meteo.com','marine-api.open-meteo.com'].includes(u.hostname)?1800000:180000;
+ if(hit&&Date.now()-hit.time<ttl)return hit;
+ const limited=rateLimited.get(u.hostname);if(limited&&Date.now()<limited.until)return limited.entry;
  if(pending.has(key))return pending.get(key);
- const task=(async()=>{const r=await fetch(key,{redirect:'error',signal:AbortSignal.timeout(25000),headers:{Accept:'application/json, text/plain, */*'}});const body=await r.text();const entry={status:r.status,body,time:Date.now(),type:'text/plain; charset=utf-8'};if(r.ok||r.status===404){if(cache.size>=24)cache.delete(cache.keys().next().value);cache.set(key,entry)}return entry;})();
+ const task=(async()=>{const r=await fetch(key,{redirect:'error',signal:AbortSignal.timeout(25000),headers:{Accept:'application/json, text/plain, */*'}});const body=await r.text();const entry={status:r.status,body,time:Date.now(),type:'text/plain; charset=utf-8'};if(r.status===429)rateLimited.set(u.hostname,{until:Date.now()+1800000,entry});if(r.ok||r.status===404){if(cache.size>=24)cache.delete(cache.keys().next().value);cache.set(key,entry)}return entry;})();
  pending.set(key,task);try{return await task}finally{pending.delete(key)}
 }
 
@@ -85,6 +89,13 @@ http.createServer(async(req,res)=>{
  if(u.pathname!=='/api')return send('Not found',undefined,404);
  let upstream;try{upstream=new URL(u.searchParams.get('url')||'')}catch{return send('Invalid URL',undefined,400)}
  if(!allowed(upstream))return send('Provider request not allowed',undefined,403);
- const r=await provider(upstream);return send(r.body,r.type,r.status);
+ const weather=upstream.hostname==='api.open-meteo.com';
+ let r;try{r=await provider(upstream)}catch(e){if(!weather)throw e;r={status:502,body:'',type:'text/plain; charset=utf-8'}}
+ if(weather){
+  let valid=false;try{const d=JSON.parse(r.body),h=d.hourly;valid=r.status===200&&h?.time?.some((t,i)=>[h.wind_speed_10m?.[i],h.wind_direction_10m?.[i],h.is_day?.[i]].every(x=>typeof x==='number'&&Number.isFinite(x)))}catch{}
+  if(!valid){const area=Number(upstream.searchParams.get('latitude'))>29?'Galveston':'Freeport';const fallback=await nwsWeather(area);return send(JSON.stringify({...fallback,fallbackReason:'Open-Meteo weather HTTP '+r.status}),'application/json; charset=utf-8')}
+ }
+ return send(r.body,r.type,r.status);
  }catch(e){console.error(String(e));if(!res.headersSent)return send('Provider request failed: '+String(e),undefined,502);res.end()}
 }).listen(Number(process.env.PORT||10000),'0.0.0.0',()=>{console.log('Gulf Watch listening');beachData().catch(e=>console.warn('Texas Beach Watch initial check: '+String(e)))});
+
