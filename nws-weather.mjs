@@ -20,7 +20,7 @@ export function normalizeNwsWeather(hourly,grid=null,now=Date.now()){
  if(!periods.some(v=>Date.parse(v.endTime)>now))throw Error('NWS forecast has expired');
  const gustIssue=Date.parse(g.updateTime),gridUsable=finite(gustIssue)&&gustIssue<=now+HOUR&&now-gustIssue<=36*HOUR;
  const series=Object.fromEntries(['windSpeed','windDirection','windGust','temperature'].map(k=>[k,gridUsable?intervals(g[k]):[]]));
- const h={time:[],wind_speed_10m:[],wind_direction_10m:[],wind_gusts_10m:[],temperature_2m:[],is_day:[]};
+ const h={time:[],wind_speed_10m:[],wind_direction_10m:[],wind_gusts_10m:[],temperature_2m:[],is_day:[],weather_summary:[],precipitation_probability:[]};
  for(const period of periods){
   const start=Date.parse(period.startTime),end=Date.parse(period.endTime);
   if(!finite(start)||!finite(end)||end<=start||end-start>HOUR)continue;
@@ -34,6 +34,8 @@ export function normalizeNwsWeather(hourly,grid=null,now=Date.now()){
   h.wind_gusts_10m.push(speed(valueAt(series.windGust,start),g.windGust?.uom||''));
   h.temperature_2m.push(gridTemp??air);
   h.is_day.push(typeof period.isDaytime==='boolean'?(period.isDaytime?1:0):null);
+  h.weather_summary.push(typeof period.shortForecast==='string'?period.shortForecast:'');
+  h.precipitation_probability.push(finite(period.probabilityOfPrecipitation?.value)?period.probabilityOfPrecipitation.value:null);
  }
  if(!h.time.some((t,i)=>finite(h.wind_speed_10m[i])&&finite(h.wind_direction_10m[i])&&finite(h.is_day[i])))throw Error('NWS forecast has no complete wind and daylight values');
  return {source:'NWS',issuedAt,timezone:TZ,hourly_units:{time:'iso8601',wind_speed_10m:'mph',wind_direction_10m:'°',wind_gusts_10m:'mph',temperature_2m:'°F',is_day:''},hourly:h};

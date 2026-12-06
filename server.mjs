@@ -2,6 +2,7 @@ import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { createNwsWeatherProvider } from './nws-weather.mjs';
+import { createAssessmentProvider, central } from './assessment.mjs';
 const nwsWeather=createNwsWeatherProvider();
 const html=readFileSync(new URL('./index.html',import.meta.url),'utf8').replace('href="/manifest.webmanifest"','href="/manifest.webmanifest?v=2"').replace('rel="apple-touch-icon" href="/icon.png"','rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon-v2.png"').replace('</head>','<link rel="icon" type="image/png" href="/icon-192-v2.png"></head>');
 // Generate complete, standards-compliant opaque RGB PNG icons at startup.
@@ -50,6 +51,22 @@ async function provider(u){
  pending.set(key,task);try{return await task}finally{pending.delete(key)}
 }
 
+const assessSession=createAssessmentProvider({nwsWeather,marineWeather:async area=>{
+ const point=area==='Freeport'?[28.84,-95.20]:[29.17,-94.72];
+ const q=new URLSearchParams({latitude:point[0],longitude:point[1],hourly:'wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height',timezone:'America/Chicago',forecast_days:7});
+ const r=await provider(new URL('https://marine-api.open-meteo.com/v1/marine?'+q));
+ if(r.status!==200)throw Error('Marine HTTP '+r.status);return JSON.parse(r.body);
+}});
+const assessmentCache=new Map(),assessmentPending=new Map();
+async function sessionAdvice(date,profile){
+ const key=date+':'+profile,hit=assessmentCache.get(key);
+ if(hit&&Date.now()-hit.at<2*60000)return hit.data;
+ if(assessmentPending.has(key))return assessmentPending.get(key);
+ const task=assessSession(date,profile);assessmentPending.set(key,task);
+ try{const data=await task;if(assessmentCache.size>24)assessmentCache.clear();assessmentCache.set(key,{at:Date.now(),data});return data;}
+ finally{assessmentPending.delete(key)}
+}
+
 // Texas GLO official public map data. Fixed URL; no caller-controlled upstream.
 const beachURL=new URL('https://gisweb.glo.texas.gov/arcgis/rest/services/BW/BW2025_Summary/MapServer/0/query');
 beachURL.search=new URLSearchParams({where:'1=1',outFields:'*',returnGeometry:'false',f:'json'}).toString();
@@ -75,6 +92,12 @@ http.createServer(async(req,res)=>{
  try{
  const u=new URL(req.url,'http://localhost');
  if(req.method!=='GET'&&req.method!=='HEAD')return send('Method not allowed',undefined,405);
+ if(u.pathname==='/assessment-ui.js')return send(readFileSync(new URL('./assessment-ui.js',import.meta.url),'utf8'),'text/javascript; charset=utf-8');
+ if(u.pathname==='/api/assessment'){
+  const date=u.searchParams.get('date')||central().slice(0,10),profile=u.searchParams.get('profile')||'balanced';
+  try{return send(JSON.stringify(await sessionAdvice(date,profile)),'application/json; charset=utf-8')}
+  catch(e){return send(JSON.stringify({error:String(e.message||e)}),'application/json; charset=utf-8',400)}
+ }
  if(u.pathname==='/api/beach-watch'){
   try{return send(JSON.stringify(await beachData()),'application/json; charset=utf-8')}
   catch(e){console.warn('Texas Beach Watch: '+String(e));return send(JSON.stringify({error:'Official water quality feed unavailable; check TexasBeachWatch.com directly.'}),'application/json; charset=utf-8',503)}
