@@ -139,7 +139,7 @@ function weatherRows(w) {
  const h=w?.hourly;if(!h?.time)return [];
  return h.time.map((t,i)=>({t,wind:h.wind_speed_10m?.[i],windDir:h.wind_direction_10m?.[i],gust:h.wind_gusts_10m?.[i],summary:h.weather_summary?.[i]||'',rainChance:h.precipitation_probability?.[i]}));
 }
-function offshore(w,normal) {return w&&finite(w.wind)&&finite(w.windDir)&&(w.wind<=5||angle(w.windDir,normal)>=150);}
+function offshore(w,normal) {return w&&finite(w.wind)&&finite(w.windDir)&&(w.wind<=5||angle(w.windDir,normal)>=135);}
 function hourEvidence(area,t,profile) {
  const config=AREAS[area.id],wx=at(area.weather,t),cap=at(area.captain?.rows,t),sf=near(area.surfForecast?.rows,t),marine=at(area.marine,t);
  if(!wx||![wx.wind,wx.windDir].every(finite)||(!cap&&!sf&&!marine))return null;

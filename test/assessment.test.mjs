@@ -26,6 +26,11 @@ test('a dawn offshore session remains possible on a different wind pattern',()=>
  const r=run(input([area('Freeport',{shift:0})]));assert.equal(r.decision,'GO');
  assert.equal(central(new Date(r.plan.start)),date+'T08:00');
 });
+test('manageable due-north wind is clean offshore at these southeast-facing beaches',()=>{
+ const a=area('Freeport',{shift:0,wind:12});
+ for(const rows of [a.weather,a.captain.rows,a.surfForecast.rows])rows.forEach(r=>r.windDir=0);
+ const r=run(input([a]));assert.equal(r.decision,'GO');assert.equal(r.plan.windDirection,'N');
+});
 test('better Galveston surf can win; there is no permanent Surfside preference',()=>{
  const r=run(input([area('Freeport',{surf:1.7}),area('Galveston',{surf:3.3,period:8})]));
  assert.equal(r.plan.area,'Galveston');assert.match(r.plan.location,/Flagship/);
