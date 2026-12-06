@@ -190,8 +190,25 @@ export function assess(input,{date,profile='balanced',now=Date.now()}={}) {
  if(!ranked.length) {
   const complete=days.some(d=>d.hours.filter(Boolean).length>=4);
   result.decision=complete?'NO GO':'UNAVAILABLE';
+  result.confidence=complete&&input.areas.some(a=>a.captain?.rows?.length&&a.surfForecast?.rows?.length)?'Moderate':'Low';
   result.summary=complete?'No two-hour daylight session meets the selected board profile, wind and wave requirements.':'Not enough fresh forecast data to recommend a drive.';
-  result.reasons.push('Missing or stale forecasts do not become zero-sized waves or a positive recommendation.');
+  const minimum={balanced:1.5,small:1,strong:2}[profile];
+  for(const day of days) {
+   const name=AREAS[day.area].name;
+   const rows=day.hours.filter(r=>r&&instant(r.t)>=now&&instant(r.t)>=day.sun.sunrise&&instant(r.t)+2*HOUR<=day.sun.sunset-15*60000);
+   if(!rows.length) {
+    result.reasons.push(now+2*HOUR>day.sun.sunset-15*60000?`${name}: fewer than two full daylight hours remain.`:`${name}: no complete wave and coastal-wind forecast covers a daylight session.`);continue;
+   }
+   const faces=rows.map(r=>r.surf).filter(finite),winds=rows.map(r=>r.maxWind),gusts=rows.map(r=>r.maxGust).filter(finite);
+   if(faces.length&&Math.max(...faces)<minimum)result.reasons.push(`${name}: predicted breaking surf stays below ${minimum} ft during the remaining daylight candidate hours, below this session profile's minimum.`);
+   else if(faces.length)result.reasons.push(`${name}: regional breaking-surf estimates range about ${Math.min(...faces).toFixed(1)}–${Math.max(...faces).toFixed(1)} ft, but suitable size does not overlap manageable clean wind for two hours.`);
+   if(Math.max(...winds)>18||gusts.some(g=>g>28))result.reasons.push(`${name}: forecast wind reaches ${Math.round(Math.max(...winds))} mph${gusts.length?', gust '+Math.round(Math.max(...gusts))+' mph':''}; strong-wind hours exceed the assessment's 18 mph sustained / 28 mph gust preference.`);
+   if(rows.some(r=>r.storm))result.reasons.push(`${name}: thunderstorms appear in the candidate-hour forecast and interrupt the useful window.`);
+   if(rows.every(r=>!r.ready&&r.maxWind>7))result.reasons.push(`${name}: the available forecasts do not agree on clean offshore wind during a usable daylight window.`);
+   if(day.transitions.some(t=>t+3*HOUR>day.sun.sunset))result.reasons.push(`${name}: the modeled offshore change arrives too late to allow settling time and a full daylight session.`);
+  }
+  if(!complete)result.reasons.push('Unavailable forecasts remain missing; they are not interpreted as flat surf. Open the source checks for the failed feeds.');
+  result.watch.push('Reconsider if newer forecasts and a beach camera show enough breaking surf together with manageable wind and sufficient daylight.');
   return result;
  }
  const best=ranked[0],w=best.window,cfg=AREAS[best.area],other=ranked[1]?.window;

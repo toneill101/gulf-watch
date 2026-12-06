@@ -41,8 +41,9 @@ test('equal evidence is a regional tie regardless of area order',()=>{
  assert.match(r.summary,/no.*clear regional winner/);
 });
 test('flat surf and strong forecast wind both produce NO GO',()=>{
- assert.equal(run(input([area('Freeport',{flat:true})])).decision,'NO GO');
- assert.equal(run(input([area('Freeport',{wind:25})])).decision,'NO GO');
+ const flat=run(input([area('Freeport',{flat:true})])),wind=run(input([area('Freeport',{wind:25})]));
+ assert.equal(flat.decision,'NO GO');assert.match(flat.reasons.join(' '),/breaking surf stays below 1.5 ft/);
+ assert.equal(wind.decision,'NO GO');assert.match(wind.reasons.join(' '),/wind reaches 25 mph/);
 });
 test('missing weather or all missing forecasts remain unavailable',()=>{
  const a=area();a.weather=[];
